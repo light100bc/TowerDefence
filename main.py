@@ -9,33 +9,24 @@ STARTING_COINS = 55
 SPAWN_INTERVAL = 1.15
 MONSTER_COUNT = 12
 GHOST_COUNT = 6
-MONSTER_SPEED = 48
+ENEMY_SPEED = 60
 MONSTER_HP = 3
-GHOST_SPEED = 78
 GHOST_HP = 1
 ARROW_RANGE = 145
 CANNON_RANGE = 175
-MAGIC_RANGE = 130
 ARROW_FIRE_INTERVAL = 0.75
 CANNON_FIRE_INTERVAL = 1.35
-MAGIC_FIRE_INTERVAL = 0.55
 ARROW_COST = 55
 CANNON_COST = 85
-MAGIC_COST = 70
 BUILD_SPOTS = [
-    ("land", (336, 133)), ("land", (469, 109)), ("land", (568, 216)),
-    ("land", (341, 265)), ("land", (509, 306)), ("land", (662, 438)),
-    ("land", (506, 545)), ("water", (159, 313)), ("water", (233, 393)),
-    ("water", (392, 411)), ("water", (489, 430)), ("water", (401, 496)),
+    (336, 133), (469, 109), (568, 216), (341, 265),
+    (509, 306), (662, 438), (506, 545),
 ]
 
 # 初始化 Pygame、游戏窗口、字体和帧时钟。
 pygame.init()
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("塔防")
 clock = pygame.time.Clock()
-font = pygame.font.SysFont("microsoftyahei,simhei,arial", 20)
-small_font = pygame.font.SysFont("microsoftyahei,simhei,arial", 15)
 
 def load_image(filename, size):
     # 读取图片并缩放到游戏中需要的大小。
@@ -47,10 +38,9 @@ background = pygame.transform.scale(background, (WIDTH, HEIGHT))
 cross_image = load_image("cross.png", (34, 34))
 arrow_image = load_image("arrow_tower.png", (48, 48))
 cannon_image = load_image("cannon_tower.png", (48, 48))
-magic_image = load_image("magic_tower.png", (48, 48))
 monster_image = load_image("monster.gif", (48, 48))
 ghost_image = load_image("ghost.png", (40, 40))
-tower_images = {"arrow": arrow_image, "cannon": cannon_image, "magic": magic_image}
+tower_images = {"arrow": arrow_image, "cannon": cannon_image}
 
 # 从 JSON 文件读取道路上的坐标点。
 with open("data/path.json", "r", encoding="utf-8") as file:
@@ -59,18 +49,38 @@ path = []
 for point in saved_path:
     path.append(pygame.Vector2(point))
 
-def draw_text(text, x, y, color, text_font):
+# 沿道路累计距离，每隔 60 像素取一个新路径点。
+short_path = [path[0]]
+distance_to_next_point = 60
+for index in range(1, len(path)):
+    start = path[index - 1]
+    end = path[index]
+    direction = end - start
+    segment_length = direction.length()
+    distance_on_segment = 0
+    while distance_on_segment + distance_to_next_point <= segment_length:
+        distance_on_segment += distance_to_next_point
+        new_point = start + direction.normalize() * distance_on_segment
+        short_path.append(new_point)
+        distance_to_next_point = 60
+    distance_to_next_point -= segment_length - distance_on_segment
+if short_path[-1].distance_to(path[-1]) > 0:
+    short_path.append(path[-1])
+path = short_path
+
+def draw_text(text, x, y, color):
     # 把文字画到窗口指定位置。
-    image = text_font.render(text, True, color)
+    default_font =  pygame.font.SysFont("microsoftyahei,simhei,arial", 15)
+    image = default_font.render(text, True, color)
     screen.blit(image, (x, y))
 
-def get_tower_value(tower_type, arrow_value, cannon_value, magic_value):
+def get_tower_value(tower_type, arrow_value, cannon_value):
     # 根据炮塔种类，取得它对应的射程、价格或射击间隔。
     if tower_type == "arrow":
         return arrow_value
     if tower_type == "cannon":
         return cannon_value
-    return magic_value
+    return cannon_value
 
 class Enemy:
     # 怪物会沿着 path 中的坐标点移动。
@@ -79,12 +89,11 @@ class Enemy:
         self.position = path[0].copy()
         self.next_point = 1
         self.dead = False
+        self.speed = ENEMY_SPEED
         if kind == "ghost":
             self.hp = GHOST_HP
-            self.speed = GHOST_SPEED
         else:
             self.hp = MONSTER_HP
-            self.speed = MONSTER_SPEED
 
     def update(self, delta_time):
         # 到达当前路径点后，继续前往下一个点。
@@ -124,7 +133,7 @@ class Tower:
         self.cooldown -= delta_time
         if self.cooldown > 0:
             return
-        attack_range = get_tower_value(self.kind, ARROW_RANGE, CANNON_RANGE, MAGIC_RANGE)
+        attack_range = get_tower_value(self.kind, ARROW_RANGE, CANNON_RANGE)
         target = None
         index = len(enemies) - 1
         while index >= 0:
@@ -135,7 +144,7 @@ class Tower:
             index -= 1
         if target is not None:
             # 子弹记录出发位置、目标怪物和炮塔种类。
-            interval = get_tower_value(self.kind, ARROW_FIRE_INTERVAL, CANNON_FIRE_INTERVAL, MAGIC_FIRE_INTERVAL)
+            interval = get_tower_value(self.kind, ARROW_FIRE_INTERVAL, CANNON_FIRE_INTERVAL)
             self.cooldown = interval
             bullets.append([self.position.copy(), target, self.kind])
 
@@ -168,27 +177,21 @@ while running:
                 selected_tower = "arrow"
             if event.key == pygame.K_2:
                 selected_tower = "cannon"
-            if event.key == pygame.K_3:
-                selected_tower = "magic"
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and not game_over:
             # 点击塔位时，检查地面类型、是否已建塔和金币是否足够。
             clicked_spot = None
             for spot in BUILD_SPOTS:
-                if pygame.Vector2(spot[1]).distance_to(event.pos) < 25:
+                if pygame.Vector2(spot).distance_to(event.pos) < 25:
                     clicked_spot = spot
                     break
             if clicked_spot is not None:
-                ground = clicked_spot[0]
-                position = clicked_spot[1]
+                position = clicked_spot
                 occupied = False
                 for tower in towers:
                     if tower.position.distance_to(position) < 2:
                         occupied = True
-                right_ground = ground == "water"
-                if selected_tower != "magic":
-                    right_ground = ground == "land"
-                cost = get_tower_value(selected_tower, ARROW_COST, CANNON_COST, MAGIC_COST)
-                if not occupied and right_ground and coins >= cost:
+                cost = get_tower_value(selected_tower, ARROW_COST, CANNON_COST)
+                if not occupied and coins >= cost:
                     towers.append(Tower(selected_tower, position))
                     coins -= cost
 
@@ -249,7 +252,7 @@ while running:
     screen.blit(background, (0, 0))
     # 按顺序绘制塔位、炮塔、怪物和子弹。
     for spot in BUILD_SPOTS:
-        screen.blit(cross_image, cross_image.get_rect(center=spot[1]))
+        screen.blit(cross_image, cross_image.get_rect(center=spot))
     for tower in towers:
         tower.draw()
     for enemy in enemies:
@@ -259,19 +262,16 @@ while running:
         color = (255, 230, 120)
         if bullet[2] == "cannon":
             color = (255, 130, 80)
-        if bullet[2] == "magic":
-            color = (130, 235, 255)
         pygame.draw.circle(screen, color, (int(position.x), int(position.y)), 5)
 
     pygame.draw.rect(screen, (30, 35, 48), (0, 0, WIDTH, 50))
     # 显示金币、击败数量和游戏结果。
-    draw_text("金币 " + str(coins), 14, 13, (255, 255, 255), font)
-    draw_text("击败 " + str(kills), 130, 13, (255, 255, 255), font)
+    draw_text("金币 " + str(coins), 14, 13, (255, 255, 255))
+    draw_text("击败 " + str(kills), 130, 13, (255, 255, 255))
     choices = "1 箭塔 " + str(ARROW_COST) + "   2 炮塔 " + str(CANNON_COST)
-    choices += "   3 魔法塔 " + str(MAGIC_COST)
-    draw_text(choices, 350, 15, (232, 235, 244), small_font)
+    draw_text(choices, 350, 15, (232, 235, 244))
     if game_over:
-        draw_text(result_text, 270, 70, (255, 245, 210), font)
+        draw_text(result_text, 270, 70, (255, 245, 210))
     pygame.display.flip()
 
 pygame.quit()
