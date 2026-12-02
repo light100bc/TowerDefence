@@ -49,38 +49,12 @@ path = []
 for point in saved_path:
     path.append(pygame.Vector2(point))
 
-# 沿道路累计距离，每隔 60 像素取一个新路径点。
-short_path = [path[0]]
-distance_to_next_point = 60
-for index in range(1, len(path)):
-    start = path[index - 1]
-    end = path[index]
-    direction = end - start
-    segment_length = direction.length()
-    distance_on_segment = 0
-    while distance_on_segment + distance_to_next_point <= segment_length:
-        distance_on_segment += distance_to_next_point
-        new_point = start + direction.normalize() * distance_on_segment
-        short_path.append(new_point)
-        distance_to_next_point = 60
-    distance_to_next_point -= segment_length - distance_on_segment
-if short_path[-1].distance_to(path[-1]) > 0:
-    short_path.append(path[-1])
-path = short_path
 
 def draw_text(text, x, y, color):
     # 把文字画到窗口指定位置。
     default_font =  pygame.font.SysFont("microsoftyahei,simhei,arial", 15)
     image = default_font.render(text, True, color)
     screen.blit(image, (x, y))
-
-def get_tower_value(tower_type, arrow_value, cannon_value):
-    # 根据炮塔种类，取得它对应的射程、价格或射击间隔。
-    if tower_type == "arrow":
-        return arrow_value
-    if tower_type == "cannon":
-        return cannon_value
-    return cannon_value
 
 class Enemy:
     # 怪物会沿着 path 中的坐标点移动。
@@ -133,7 +107,10 @@ class Tower:
         self.cooldown -= delta_time
         if self.cooldown > 0:
             return
-        attack_range = get_tower_value(self.kind, ARROW_RANGE, CANNON_RANGE)
+        if self.kind == "arrow":
+            attack_range = ARROW_RANGE
+        else:
+            attack_range = CANNON_RANGE
         target = None
         index = len(enemies) - 1
         while index >= 0:
@@ -144,7 +121,10 @@ class Tower:
             index -= 1
         if target is not None:
             # 子弹记录出发位置、目标怪物和炮塔种类。
-            interval = get_tower_value(self.kind, ARROW_FIRE_INTERVAL, CANNON_FIRE_INTERVAL)
+            if self.kind == "arrow":
+                interval = ARROW_FIRE_INTERVAL
+            else:
+                interval = CANNON_FIRE_INTERVAL
             self.cooldown = interval
             bullets.append([self.position.copy(), target, self.kind])
 
@@ -190,7 +170,10 @@ while running:
                 for tower in towers:
                     if tower.position.distance_to(position) < 2:
                         occupied = True
-                cost = get_tower_value(selected_tower, ARROW_COST, CANNON_COST)
+                if selected_tower == "arrow":
+                    cost = ARROW_COST
+                else:
+                    cost = CANNON_COST
                 if not occupied and coins >= cost:
                     towers.append(Tower(selected_tower, position))
                     coins -= cost
