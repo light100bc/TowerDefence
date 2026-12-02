@@ -1,18 +1,20 @@
 import json
+import os
+import sys
 import pygame
 
 # 游戏设置，可以修改怪物数量、速度、血量和塔位。
 WIDTH = 800
 HEIGHT = 600
 STARTING_COINS = 55
-SPAWN_INTERVAL = 1.15
+SPAWN_INTERVAL = 1
 MONSTER_COUNT = 6
 GHOST_COUNT = 6
 ENEMY_SPEED = 60
 MONSTER_HP = 3
 GHOST_HP = 1
 TOWER_RANGE = 145
-TOWER_FIRE_INTERVAL = 0.75
+TOWER_FIRE_INTERVAL = 1
 TOWER_COST = 55
 BUILD_SPOTS = [(336,133),(469,109),(568,216),(341,265),(509,306),(662,438),(506,545)]
 
@@ -21,18 +23,25 @@ screen = pygame.display.set_mode((WIDTH, HEIGHT))
 clock = pygame.time.Clock()
 game_font = pygame.font.SysFont("microsoftyahei,simhei,arial", 18)
 
+# 打包后从程序附带的资源目录读取；直接运行时从 main.py 所在目录读取。
+if hasattr(sys, "_MEIPASS"):
+    BASE_FOLDER = sys._MEIPASS
+else:
+    BASE_FOLDER = os.path.dirname(os.path.abspath(__file__))
+
 def load_image(filename, size):
-    image = pygame.image.load("assets/" + filename).convert_alpha()
+    image_path = os.path.join(BASE_FOLDER, "assets", filename)
+    image = pygame.image.load(image_path).convert_alpha()
     return pygame.transform.smoothscale(image, size)
 
-background = pygame.image.load("assets/map.png").convert()
-background = pygame.transform.scale(background, (WIDTH, HEIGHT))
+background = load_image("map.png", (WIDTH,HEIGHT))
 cross_image = load_image("cross.png", (34,34))
 tower_image = load_image("arrow_tower.png", (48,48))
 monster_image = load_image("monster.gif", (48,48))
 ghost_image = load_image("ghost.png", (40,40))
 
-with open("data/path.json", "r", encoding="utf-8") as file:
+path_file = os.path.join(BASE_FOLDER, "data", "path.json")
+with open(path_file, "r", encoding="utf-8") as file:
     saved_path = json.load(file)
 path = []
 for point in saved_path:
@@ -56,7 +65,7 @@ running = True
 
 # 主循环：处理输入、更新游戏内容并绘制画面。
 while running:
-    delta_time = clock.tick(60) / 1000
+    delta_time = clock.tick(60) /1000
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
@@ -79,11 +88,11 @@ while running:
         spawn_timer -= delta_time
         if spawn_timer <= 0:
             if ghosts_spawned < GHOST_COUNT:
-                enemy_data = {"kind":"ghost", "position":path[0].copy(), "next":1, "hp":GHOST_HP, "dead":False}
+                enemy_data = {"kind":"ghost", "position":path[0].copy(), "next":1, "hp":GHOST_HP}
                 enemies.append(enemy_data)
                 ghosts_spawned += 1
             elif monsters_spawned < MONSTER_COUNT:
-                enemy_data = {"kind":"monster", "position":path[0].copy(), "next":1, "hp":MONSTER_HP, "dead":False}
+                enemy_data = {"kind":"monster", "position":path[0].copy(), "next":1, "hp":MONSTER_HP}
                 enemies.append(enemy_data)
                 monsters_spawned += 1
             if ghosts_spawned < GHOST_COUNT or monsters_spawned < MONSTER_COUNT:
@@ -101,9 +110,6 @@ while running:
                 if distance <= move_distance:
                     enemy["position"] = target.copy()
                     enemy["next"] += 1
-                    if enemy["next"] >= len(path):
-                        game_over = True
-                        result_text = "失败！怪物跑到终点了。"
                 elif distance > 0:
                     enemy["position"] += direction.normalize() * move_distance
 
@@ -113,14 +119,13 @@ while running:
             if tower[1] <= 0:
                 target_enemy = None
                 for enemy in enemies:
-                    if not enemy["dead"] and enemy["position"].distance_to(tower[0]) < TOWER_RANGE:
+                    if enemy["hp"]>0 and enemy["position"].distance_to(tower[0]) < TOWER_RANGE:
                         target_enemy = enemy
                 if target_enemy is not None:
                     target_enemy["hp"] -= 1
                     shots.append([tower[0].copy(), target_enemy["position"].copy(), 0.12])
                     tower[1] = TOWER_FIRE_INTERVAL
                     if target_enemy["hp"] <= 0:
-                        target_enemy["dead"] = True
                         kills += 1
                         if target_enemy["kind"] == "ghost":
                             coins += 15
@@ -129,7 +134,7 @@ while running:
 
         living_enemies = []
         for enemy in enemies:
-            if not enemy["dead"]:
+            if enemy["hp"]>0:
                 living_enemies.append(enemy)
         enemies = living_enemies
 
@@ -149,19 +154,25 @@ while running:
             screen.blit(image, image.get_rect(center=enemy["position"]))
 
         # 射击线只显示很短时间，表现炮塔正在攻击。
-        for shot in shots[:]:
+        remaining_shots = []
+
+        for shot in shots:
             shot[2] -= delta_time
-            if shot[2] <= 0:
-                shots.remove(shot)
-            else:
-                pygame.draw.line(screen, (255,230,120), shot[0], shot[1], 3)
+
+            if shot[2] > 0:
+                pygame.draw.line(screen, (255, 230, 120), shot[0], shot[1], 3)
+                remaining_shots.append(shot)
+
+        shots = remaining_shots
 
         pygame.draw.rect(screen, (30,35,48), (0,0,WIDTH,50))
         draw_text("金币 " + str(coins), 14, 13, (255,255,255))
         draw_text("击败 " + str(kills), 130, 13, (255,255,255))
         draw_text("箭塔价格 " + str(TOWER_COST), 250, 13, (255,255,255))
+
     if game_over:
         draw_text(result_text, 270, 70, (255,245,210))
+
     pygame.display.flip()
 
 pygame.quit()
