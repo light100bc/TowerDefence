@@ -7,7 +7,7 @@ import pygame
 WIDTH = 800
 HEIGHT = 600
 
-STARTING_COINS = 180
+STARTING_COINS = 55
 SPAWN_INTERVAL = 1.15
 MONSTER_COUNT = 12
 GHOST_COUNT = 6
@@ -30,28 +30,25 @@ MAGIC_COST = 70
 
 # 每个位置写成 (地面类型, 坐标)。水边只能建魔法塔。
 BUILD_SPOTS = [
-    ("land", (310, 82)),
-    ("land", (465, 104)),
-    ("land", (701, 180)),
-    ("land", (704, 300)),
-    ("land", (365, 270)),
-    ("land", (236, 190)),
-    ("land", (220, 356)),
-    ("land", (700, 385)),
-    ("land", (440, 440)),
-    ("water", (500, 80)),
-    ("water", (700, 225)),
-    ("water", (180, 270)),
-    ("water", (680, 510)),
-    ("water", (300, 460)),
-    ("water", (535, 205)),
+    ("land", (336, 133)),
+    ("land", (469, 109)),
+    ("land", (568, 216)),
+    ("land", (341, 265)),
+    ("land", (509, 306)),
+    ("land", (662, 438)),
+    ("land", (506, 545)),
+    ("water", (159, 313)),
+    ("water", (233, 393)),
+    ("water", (392, 411)),
+    ("water", (489, 430)),
+    ("water", (401,496)),
 ]
 
 
 # -------------------- 初始化窗口和素材 --------------------
 pygame.init()
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("小小守护者 · 塔防")
+pygame.display.set_caption("塔防")
 clock = pygame.time.Clock()
 
 font = pygame.font.SysFont("microsoftyahei,simhei,arial", 20)
@@ -285,13 +282,7 @@ while running:
                         if distance < 2:
                             spot_is_occupied = True
 
-                    if spot_is_occupied:
-                        notice = "这个位置已经有炮塔啦"
-                    elif get_tower_ground(selected_tower) != ground_type:
-                        notice = "水边放魔法塔，陆地放箭塔或炮塔哦"
-                    elif coins < get_tower_cost(selected_tower):
-                        notice = "金币不够，消灭怪物赚金币吧"
-                    else:
+                    if not spot_is_occupied and not get_tower_ground(selected_tower) != ground_type and not coins < get_tower_cost(selected_tower):
                         new_tower = Tower(selected_tower, tower_position)
                         towers.append(new_tower)
                         coins -= get_tower_cost(selected_tower)
@@ -367,10 +358,6 @@ while running:
     # -------------------- 绘制画面 --------------------
     screen.blit(background, (0, 0))
 
-    # 给道路加一层柔和的边线。
-    pygame.draw.lines(screen, (68, 47, 39), False, path, 8)
-    pygame.draw.lines(screen, (174, 142, 95), False, path, 4)
-
     # 画出可以建塔的位置。
     for spot in BUILD_SPOTS:
         ground_type = spot[0]
@@ -385,9 +372,6 @@ while running:
             distance = tower.position.distance_to(spot_position)
             if distance < 2:
                 spot_is_occupied = True
-
-        if correct_ground and not spot_is_occupied:
-            pygame.draw.circle(screen, (255, 245, 180), spot_position, 23, 2)
 
     for tower in towers:
         tower.draw()
@@ -410,12 +394,6 @@ while running:
     tower_choices += "   2 炮塔 " + str(CANNON_COST)
     tower_choices += "   3 魔法塔 " + str(MAGIC_COST)
     draw_text(tower_choices, 390, 15, (232, 235, 244), small_font)
-
-    # 底部显示建塔提示或游戏说明。
-    pygame.draw.rect(screen, (30, 35, 48), (0, HEIGHT - 30, WIDTH, 30))
-    if notice == "":
-        notice = "点击十字建塔   |   按 1/2/3 选塔   |   关闭窗口退出"
-    draw_text(notice, 12, HEIGHT - 25, (238, 234, 213), small_font)
 
     if game_over:
         title = font.render(result_text, True, (255, 245, 210))
